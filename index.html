@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#07130c">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://as.dustlabs.io:7777" crossorigin>
+<link rel="preload" href="663f7017ad2a/launcher.js" as="script">
+<link rel="preload" href="663f7017ad2a/luanti.wasm" as="fetch" type="application/wasm" crossorigin>
+<link rel="preload" href="663f7017ad2a/packs/base.pack" as="fetch" crossorigin>
+<title>ورود به شهر</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; background:#07130c; color:#fff; font-family:Tahoma,Arial,sans-serif; touch-action:none; overscroll-behavior:none; }
+  #enter { position:fixed; inset:0; width:100%; height:100dvh; border:0; margin:0; padding:24px; background:radial-gradient(circle at 50% 38%, #1d5c35 0, #0b2a18 48%, #07130c 100%); color:#fff; font:inherit; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; }
+  #enter strong { font-size:clamp(44px,13vw,84px); line-height:1; font-weight:900; text-shadow:0 4px 24px rgba(0,0,0,.45); }
+  #enter span { font-size:14px; color:#c9ecd4; }
+  #enter:disabled { cursor:wait; }
+  #bar { width:min(420px,78vw); height:8px; border-radius:99px; background:rgba(255,255,255,.18); overflow:hidden; display:none; }
+  #bar i { display:block; width:0; height:100%; border-radius:99px; background:#43e06f; transition:width .25s ease; }
+  /* Launcher shell: keep the game itself as large and quiet as possible. */
+  #terminal_container { opacity:0 !important; pointer-events:none !important; }
+  body.show-log #terminal_container { opacity:1 !important; pointer-events:auto !important; }
+  #settings_panel, #coach_mark, #console_dock { display:none !important; }
+  #header { position:fixed !important; inset:0 auto auto 0 !important; width:100% !important; height:6px !important; z-index:60 !important; pointer-events:none !important; }
+  #progressbar_div { display:block !important; width:100% !important; height:6px !important; }
+  #progressbar { width:100% !important; height:6px !important; display:block !important; }
+  #canvas_container { position:fixed !important; inset:0 !important; width:100vw !important; height:100dvh !important; margin:0 !important; }
+  canvas.emscripten { width:100vw !important; height:100dvh !important; }
+  #luanti_start_panel { width:auto !important; max-width:calc(100vw - 32px) !important; padding:16px 22px !important; border-radius:18px !important; }
+  #luanti_start_panel h2 { font-size:17px !important; }
+  #luanti_start_spinner { width:24px !important; height:24px !important; margin-bottom:10px !important; }
+  #luanti_start_close { display:none !important; }
+  #luanti_restart_panel { display:none !important; }
+  #retry { position:fixed; inset:0; z-index:90; border:0; background:#07130c; color:#fff; font:inherit; font-size:34px; font-weight:900; display:none; cursor:pointer; }
+  #retry small { display:block; margin-top:12px; font-size:14px; font-weight:400; color:#c9ecd4; }
+  .touch-label { position:fixed; z-index:70; transform:translate(-50%,-50%); padding:3px 8px; border-radius:99px; background:rgba(0,0,0,.58); color:#fff; font-size:12px; font-weight:700; line-height:1.5; pointer-events:none; white-space:nowrap; display:none; }
+  #hint { position:fixed; z-index:70; left:50%; bottom:8px; transform:translateX(-50%); padding:3px 9px; border-radius:99px; background:rgba(0,0,0,.5); color:#fff; font-size:12px; pointer-events:none; display:none; white-space:nowrap; }
+
+  /* Custom Minecraft-style touch controls, wired to real keyboard/mouse input */
+  #controls { position:fixed; inset:0; z-index:80; display:none; touch-action:none; }
+  #controls.on { display:none !important; }
+  #look { position:absolute; top:0; right:0; width:58%; height:100%; touch-action:none; }
+  #joy { position:absolute; left:18px; bottom:18px; width:132px; height:132px; border-radius:50%;
+         background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.35); touch-action:none; }
+  #joyKnob { position:absolute; left:50%; top:50%; width:56px; height:56px; border-radius:50%;
+             background:rgba(255,255,255,.45); transform:translate(-50%,-50%); pointer-events:none; }
+  .cbtn { position:absolute; width:58px; height:58px; border-radius:50%; border:2px solid rgba(255,255,255,.4);
+          background:rgba(0,0,0,.35); color:#fff; font-size:12px; font-weight:700; touch-action:none;
+          display:flex; align-items:center; justify-content:center; text-align:center; user-select:none; -webkit-user-select:none; }
+  .cbtn:active, .cbtn.held { background:rgba(67,224,111,.55); }
+  #btnJump { right:22px; bottom:96px; width:68px; height:68px; font-size:13px; }
+  #btnSneak { right:104px; bottom:22px; }
+  #btnUse { right:22px; bottom:178px; }
+  #btnDig { right:104px; bottom:96px; }
+  #btnRun { right:178px; bottom:22px; width:50px; height:50px; }
+  #btnRescue { left:16px; top:14px; width:52px; height:46px; font-size:11px; border-radius:23px; }
+  #btnInv { right:16px; top:14px; width:46px; height:46px; font-size:11px; }
+  #btnChat { right:72px; top:14px; width:46px; height:46px; font-size:11px; }
+  #btnMenu { right:128px; top:14px; width:46px; height:46px; font-size:11px; }
+  #hotbar { position:absolute; left:50%; bottom:8px; transform:translateX(-50%); display:flex; gap:4px; }
+  #hotbar button { width:34px; height:34px; border-radius:8px; border:2px solid rgba(255,255,255,.35);
+                   background:rgba(0,0,0,.3); color:#fff; font-size:12px; font-weight:700; touch-action:none; }
+  #hotbar button.sel { border-color:#43e06f; background:rgba(67,224,111,.4); }
+  #closeMenu { position:fixed; z-index:95; right:14px; top:14px; width:52px; height:52px; border-radius:50%;
+               border:2px solid rgba(255,255,255,.5); background:rgba(0,0,0,.55); color:#fff;
+               font-size:20px; font-weight:900; display:none; }
+  #toast { position:fixed; z-index:96; left:50%; top:12px; transform:translateX(-50%); padding:4px 12px;
+           border-radius:99px; background:rgba(0,0,0,.55); color:#fff; font-size:12px; display:none; white-space:nowrap; }
+</style>
+</head>
+<body>
+<button id="enter" type="button">
+  <strong id="enterText">ورود</strong>
+  <span id="enterSub">در حال ورود… برای تمام‌صفحه بزن</span>
+  <span id="bar"><i></i></span>
+</button>
+
+<div id="controls">
+  <div id="look"></div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div class="cbtn" id="btnJump">پرش</div>
+  <div class="cbtn" id="btnSneak">خم‌شدن</div>
+  <div class="cbtn" id="btnUse">استفاده<br>در</div>
+  <div class="cbtn" id="btnDig">زدن<br>کندن</div>
+  <div class="cbtn" id="btnRun">دویدن</div>
+  <div class="cbtn" id="btnRescue">نجات</div>
+  <div class="cbtn" id="btnInv">کیف</div>
+  <div class="cbtn" id="btnChat">چت</div>
+  <div class="cbtn" id="btnMenu">منو</div>
+  <div id="hotbar"></div>
+</div>
+<button id="closeMenu" type="button">×</button>
+<div id="toast"></div>
+<div id="hint">ضربه: استفاده/در • نگه دار: کندن • بکش: نگاه • آب: پرش رو نگه دار • پله استخر سمت جنوبه</div>
+<script>
+(() => {
+  'use strict';
+  const RELEASE = '663f7017ad2a';
+  const enterBtn = document.getElementById('enter');
+  const enterText = document.getElementById('enterText');
+  const enterSub = document.getElementById('enterSub');
+  const bar = document.getElementById('bar');
+  const barFill = bar.querySelector('i');
+  let hint;
+  let started = false;
+  const t0 = performance.now();
+  window.__entryMs = null;
+
+  const SERVER = { address: '213.239.201.100', port: 30000 };
+  const PROXY_REGIONS = [
+    ['as.dustlabs.io', ['45.76.150.239']],
+    ['eu.dustlabs.io', ['95.179.241.42']],
+    ['na.dustlabs.io', ['155.138.243.195']],
+    ['sa.dustlabs.io', ['216.238.102.62']],
+    ['oc.dustlabs.io', ['67.219.103.159']]
+  ];
+
+  const TOUCH_LAYOUT = JSON.stringify({version:1, layout:{
+    jump:{position_x:1, position_y:1, offset_x:-0.85, offset_y:-0.85},
+    sneak:{position_x:1, position_y:1, offset_x:-2.05, offset_y:-0.85},
+    aux1:{position_x:1, position_y:1, offset_x:-0.85, offset_y:-2.05},
+    overflow:{position_x:1, position_y:0, offset_x:-0.65, offset_y:0.65},
+    chat:{position_x:1, position_y:0, offset_x:-1.85, offset_y:0.65},
+    inventory:{position_x:1, position_y:0, offset_x:-3.05, offset_y:0.65}
+  }});
+
+  // Forced before main() on every launch. Tuned for a weak phone first:
+  // short view distance, half-resolution world, no decorative effects,
+  // small text/HUD, and a touch layout with a clear Place/Use button.
+  const PRESET = [
+    ['touch_controls','true'],
+    ['touch_interaction_style','tap'],
+    ['touch_gui','true'],
+    ['touch_punch_gesture','short_tap'],
+    ['aux1_descends','false'],
+    ['toggle_sneak_key','false'],
+    ['enable_build_where_you_stand','true'],
+    ['touch_layout',TOUCH_LAYOUT],
+    ['fixed_virtual_joystick','true'],
+    ['virtual_joystick_triggers_aux1','true'],
+    ['touchscreen_sensitivity','0.30'],
+    ['touchscreen_threshold','10'],
+    ['touch_long_tap_delay','250'],
+    ['camera_smoothing','0.05'],
+    ['autojump','true'],
+    ['safe_dig_and_place','false'],
+    ['repeat_place_time','0.25'],
+    ['repeat_dig_time','0.05'],
+    ['enable_esc_dialog','false'],
+    ['keymap_dig','KEY_KEY_F'],
+    ['keymap_place','KEY_KEY_G'],
+
+    ['gui_scaling','0.80'],
+    ['hud_scaling','1.25'],
+    ['font_size','11'],
+    ['mono_font_size','10'],
+    ['chat_font_size','10'],
+    ['recent_chat_messages','2'],
+    ['console_height','0.25'],
+    ['hud_hotbar_max_width','0.72'],
+    ['show_nametag_backgrounds','false'],
+    ['show_debug','false'],
+    ['tooltip_show_delay','1200'],
+    ['chat_log_level','error'],
+
+    ['viewing_range','32'],
+    ['fps_max','30'],
+    ['fps_max_unfocused','5'],
+    ['undersampling','2'],
+    ['window_hidpi','false'],
+    ['display_density_factor','0.75'],
+    ['vsync','false'],
+    ['fov','72'],
+    ['enable_dynamic_shadows','false'],
+    ['enable_post_processing','false'],
+    ['enable_bloom','false'],
+    ['enable_auto_exposure','false'],
+    ['enable_volumetric_lighting','false'],
+    ['enable_water_reflections','false'],
+    ['fxaa','false'],
+    ['antialiasing','none'],
+    ['enable_clouds','false'],
+    ['enable_3d_clouds','false'],
+    ['soft_clouds','false'],
+    ['cloud_radius','4'],
+    ['enable_weather','false'],
+    ['enable_waving_leaves','false'],
+    ['enable_waving_plants','false'],
+    ['enable_waving_water','false'],
+    ['enable_dig_particles','false'],
+    ['leaves_style','opaque'],
+    ['smooth_lighting','false'],
+    ['translucent_liquids','false'],
+    ['connected_glass','false'],
+    ['performance_tradeoffs','true'],
+    ['transparency_sorting_distance','0'],
+    ['enable_raytraced_culling','true'],
+    ['occlusion_culler','bfs'],
+    ['mip_map','true'],
+    ['bilinear_filter','false'],
+    ['trilinear_filter','false'],
+    ['anisotropic_filter','false'],
+    ['enable_fog','true'],
+    ['directional_colored_fog','false'],
+    ['fog_start','0.35'],
+    ['view_bobbing_amount','0.0'],
+    ['arm_inertia','false'],
+    ['hurt_flash_enabled','false'],
+    ['enable_minimap','false'],
+    ['minimap_double_scan_height','false'],
+    ['mesh_generation_threads','3'],
+    ['mesh_generation_interval','3'],
+    ['mesh_buffer_min_vertices','500'],
+    ['client_mapblock_limit','1000'],
+    ['client_unload_unused_data_timeout','60'],
+    ['contentdb_enable_updates_indicator','false']
+  ];
+
+  function stored(key, make) {
+    try {
+      let value = localStorage.getItem(key);
+      if (!value) { value = make(); localStorage.setItem(key, value); }
+      return value;
+    } catch { return make(); }
+  }
+  function randomHex(bytes) {
+    const data = new Uint8Array(bytes); crypto.getRandomValues(data);
+    return Array.from(data, b => b.toString(16).padStart(2,'0')).join('');
+  }
+  const playerName = stored('luanti-test-name', () => 'Mostafa' + Math.floor(1000 + Math.random()*9000));
+  const password = stored('luanti-test-password', () => randomHex(18));
+  try { localStorage.setItem('luanti_coach_mark_done','1'); } catch {}
+
+  function isolated() {
+    return window.crossOriginIsolated === true && typeof SharedArrayBuffer !== 'undefined';
+  }
+  function proxyUrls(host) { return [`wss://${host}:7777/`, `https://${host}:7770/`]; }
+
+  // Pick the fastest proxy while the entry screen is showing, not after tap.
+  const forcedProxy = new URLSearchParams(location.search).get('proxy');
+  const cachedProxy = (()=>{try{return localStorage.getItem('luanti-fast-proxy')}catch{return null}})();
+  const proxyPromise = forcedProxy && PROXY_REGIONS.some(([h]) => h.startsWith(forcedProxy + '.'))
+    ? Promise.resolve(PROXY_REGIONS.find(([h]) => h.startsWith(forcedProxy + '.'))[0])
+    : new Promise(resolve => {
+    let decided = false;
+    const finish = host => { if (!decided) { decided = true; try{localStorage.setItem('luanti-fast-proxy',host)}catch{} resolve(host); } };
+    const timer = setTimeout(() => finish('as.dustlabs.io'), 2200);
+    let pending = PROXY_REGIONS.length;
+    for (const [host] of PROXY_REGIONS) {
+      let ws;
+      try { ws = new WebSocket(proxyUrls(host)[0]); }
+      catch { if (--pending === 0) { clearTimeout(timer); finish('as.dustlabs.io'); } continue; }
+      let pongs = 0;
+      const done = ok => {
+        try { ws.close(); } catch {}
+        if (ok) { clearTimeout(timer); finish(host); }
+        else if (--pending === 0) { clearTimeout(timer); finish('as.dustlabs.io'); }
+      };
+      ws.onopen = () => ws.send('PING 0');
+      ws.onmessage = event => {
+        if (event.data !== `PONG ${pongs}`) return done(false);
+        if (++pongs >= 2) done(true); else ws.send(`PING ${pongs}`);
+      };
+      ws.onerror = () => done(false);
+      ws.onclose = () => { if (!decided && pongs === 0) done(false); };
+    }
+  });
+
+  // Warm the immutable game files in parallel. The service worker and the
+  // immutable HTTP cache make later entries reuse them instead of downloading.
+  const warmUrls = [
+    `${RELEASE}/launcher.js`, `${RELEASE}/luanti.js`, `${RELEASE}/luanti.wasm`,
+    `${RELEASE}/worker.js`, `${RELEASE}/volworker.js`, `${RELEASE}/lockworker.js`,
+    `${RELEASE}/packs/base.pack`, `${RELEASE}/packs/certs.pack`, `${RELEASE}/packs/minetest_game.pack`
+  ];
+  let warmed = 0;
+  const warmPromise = Promise.allSettled(warmUrls.map(async url => {
+    try {
+      const response = await fetch(url, { cache:'force-cache' });
+      if (response.body) {
+        const reader = response.body.getReader();
+        for (;;) { const {done} = await reader.read(); if (done) break; }
+      } else await response.arrayBuffer();
+    } catch {}
+    warmed++;
+    if (started) barFill.style.width = `${Math.round(warmed / warmUrls.length * 70)}%`;
+  }));
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./coi-serviceworker.js', {scope:'./'}).catch(() => {});
+  }
+
+  async function ensureIsolation() {
+    if (isolated()) return true;
+    if (!('serviceWorker' in navigator)) return false;
+    try {
+      await navigator.serviceWorker.register('./coi-serviceworker.js', {scope:'./'});
+      await navigator.serviceWorker.ready;
+      const key = 'luanti-coi-reloaded-v2';
+      if (!isolated() && !sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key,'1');
+        location.reload();
+        return false;
+      }
+    } catch {}
+    return isolated();
+  }
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src; script.onload = resolve;
+      script.onerror = () => reject(new Error('load failed'));
+      document.head.appendChild(script);
+    });
+  }
+
+  function ensureLabels() {
+    if (!document.getElementById('hint')) document.body.insertAdjacentHTML('beforeend', '<div id="hint">tap: use/door</div>');
+    hint = document.getElementById('hint');
+  }
+
+  function watchGame() {
+    const timer = setInterval(() => {
+      const title = document.getElementById('luanti_start_title');
+      if (title && /Starting/i.test(title.textContent)) title.textContent = 'در حال ورود…';
+      const retry = document.getElementById('luanti_start_retry');
+      if (retry) retry.textContent = 'تلاش دوباره';
+      const terminal = document.getElementById('terminal_container');
+      const panel = document.getElementById('luanti_start_panel');
+      if (terminal && terminal.style.display === 'none') {
+        clearInterval(timer);
+        window.__entryMs = Math.round(performance.now() - t0);
+        ensureLabels(); hint.style.display = 'block'; setTimeout(() => { hint.style.display = 'none'; }, 12000);
+        if(window.__initControls) window.__initControls();
+        if(!document.getElementById('rescueBtn')){
+          const rb=document.createElement('button'); rb.id='rescueBtn'; rb.textContent='نجات';
+          rb.style.cssText='position:fixed;z-index:96;left:14px;top:12px;padding:8px 16px;border-radius:99px;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.45);color:#fff;font-size:13px;font-weight:700';
+          rb.onclick=()=>location.reload();
+          document.body.appendChild(rb);
+        }
+        const toast = document.getElementById('toast');
+        toast.textContent = 'ورود: ' + (window.__entryMs/1000).toFixed(1) + ' ثانیه';
+        toast.style.display = 'block'; setTimeout(() => { toast.style.display = 'none'; }, 5000);
+      }
+      if (panel && panel.classList.contains('luanti_failed')) {
+        if (title) title.textContent = 'ورود نشد؛ دوباره بزن';
+      }
+    }, 250);
+    setTimeout(() => clearInterval(timer), 180000);
+  }
+
+  async function start() {
+    if (started) return;
+    started = true;
+    enterBtn.disabled = true;
+    enterText.textContent = 'در حال ورود…';
+    enterSub.textContent = '';
+    bar.style.display = 'block';
+    barFill.style.width = `${Math.round(warmed / warmUrls.length * 70)}%`;
+
+    // One tap is also the browser gesture needed for fullscreen + landscape.
+    try { await document.documentElement.requestFullscreen?.({navigationUI:'hide'}); } catch {}
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+
+    if (!await ensureIsolation()) {
+      if (!isolated()) {
+        started = false; enterBtn.disabled = false;
+        enterText.textContent = 'ورود';
+        enterSub.textContent = 'با مرورگر گوشی بازش کن';
+        bar.style.display = 'none';
+      }
+      return;
+    }
+
+    try {
+      // Reuse the parallel warm-up instead of downloading the same files twice.
+      /* Do not wait for warm-up: launcher fetches the same immutable files in parallel and the browser dedupes/cache reuses them. */ void warmPromise;
+      barFill.style.width = '78%';
+      window.__LUANTI_ASSETS__ = {
+        luantiJs:`${RELEASE}/luanti.js`, luantiWasm:`${RELEASE}/luanti.wasm`,
+        workerJs:`${RELEASE}/worker.js`, volworkerJs:`${RELEASE}/volworker.js`,
+        lockworkerJs:`${RELEASE}/lockworker.js`, basePack:`${RELEASE}/packs/base.pack`,
+        certsPack:`${RELEASE}/packs/certs.pack`, xtermJs:`${RELEASE}/xterm/xterm.js`,
+        xtermCss:`${RELEASE}/xterm/xterm.css`, addonFitJs:`${RELEASE}/xterm/addon-fit.js`
+      };
+      await loadScript(`${RELEASE}/launcher.js`);
+      const proxyHost = cachedProxy && PROXY_REGIONS.some(([h])=>h===cachedProxy) ? cachedProxy : await Promise.race([proxyPromise, new Promise(r=>setTimeout(()=>r('as.dustlabs.io'),600))]); void proxyPromise;
+      barFill.style.width = '88%';
+      document.documentElement.dir = 'ltr';
+      document.documentElement.lang = 'en';
+
+      const mtl = new window.LuantiLauncher();
+      mtl.onprogress = (_task, progress) => {
+        barFill.style.width = `${88 + Math.round(progress * 12)}%`;
+      };
+      const showRetry = () => { ensureLabels(); hint.style.display='none'; let retry=document.getElementById('retry'); if(!retry){ retry=document.createElement('button'); retry.id='retry'; retry.innerHTML='اتصال نشد<small>دوباره بزن</small>'; retry.onclick=()=>location.reload(); document.body.appendChild(retry);} retry.style.display='block'; };
+      mtl.onerror = showRetry;
+      mtl.onexit = showRetry;
+      try { mtl.setStorage(navigator.storage?.getDirectory ? 'volume' : 'memory'); }
+      catch { mtl.setStorage('memory'); }
+      for (const [key,value] of PRESET) mtl.overrideConf(key,value);
+      mtl.setPeers(PROXY_REGIONS.map(([host,ips]) => {
+        const [ws,wt] = proxyUrls(host); return {ws,wt,ips};
+      }));
+      const [wsUrl,wtUrl] = proxyUrls(proxyHost);
+      mtl.setProxy(wsUrl,wtUrl);
+      const args = new window.LuantiArgs();
+      args.go = true;
+      if (new URLSearchParams(location.search).has('online')) {
+        args.address = SERVER.address; args.port = SERVER.port;
+        args.name = playerName; args.password = password;
+      } else {
+        // Safe local test island: no proxy, no public server, no pool spawn.
+        args.gameid = 'minetest_game';
+        args.world = '/luanti/worlds/citytest';
+        args.name = 'Mostafa';
+      }
+      watchGame();
+      mtl.launch(args);
+    } catch {
+      started = false; enterBtn.disabled = false;
+      enterText.textContent = 'ورود';
+      enterSub.textContent = 'نشد؛ دوباره بزن';
+      bar.style.display = 'none';
+    }
+  }
+  enterBtn.addEventListener('click', async () => {
+    try { await document.documentElement.requestFullscreen?.({navigationUI:'hide'}); } catch {}
+    try { await screen.orientation?.lock?.('landscape'); } catch {}
+    if (!started) start();
+  });
+  // Start loading immediately on open so entry is as close to a few seconds
+  // as the network allows; the tap above only adds fullscreen/landscape.
+  start();
+})();
+</script>
+<script>
+window.__initControls = () => {
+  if (document.getElementById('controls')) return;
+  document.body.insertAdjacentHTML('beforeend', `
+<div id="controls">
+  <div id="look"></div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div class="cbtn" id="btnJump">پرش</div>
+  <div class="cbtn" id="btnSneak">خم‌شدن</div>
+  <div class="cbtn" id="btnUse">استفاده<br>در</div>
+  <div class="cbtn" id="btnDig">زدن<br>کندن</div>
+  <div class="cbtn" id="btnRun">دویدن</div>
+  <div class="cbtn" id="btnRescue">نجات</div>
+  <div class="cbtn" id="btnInv">کیف</div>
+  <div class="cbtn" id="btnChat">چت</div>
+  <div class="cbtn" id="btnMenu">منو</div>
+  <div id="hotbar"></div>
+</div>
+<button id="closeMenu" type="button">×</button>
+<div id="toast"></div>`);
+  'use strict';
+  const canvas = () => document.querySelector('canvas.emscripten') || document.querySelector('canvas');
+  const KEYS = {
+    forward:{key:'w',code:'KeyW',keyCode:87}, backward:{key:'s',code:'KeyS',keyCode:83},
+    left:{key:'a',code:'KeyA',keyCode:65}, right:{key:'d',code:'KeyD',keyCode:68},
+    jump:{key:' ',code:'Space',keyCode:32}, sneak:{key:'Shift',code:'ShiftLeft',keyCode:16},
+    aux1:{key:'e',code:'KeyE',keyCode:69}, dig:{key:'f',code:'KeyF',keyCode:70}, place:{key:'g',code:'KeyG',keyCode:71}, inventory:{key:'i',code:'KeyI',keyCode:73},
+    chat:{key:'t',code:'KeyT',keyCode:84}, escape:{key:'Escape',code:'Escape',keyCode:27}
+  };
+  const held = new Set();
+  function keyEvent(type, def) {
+    const e = new KeyboardEvent(type, {key:def.key, code:def.code, bubbles:true, cancelable:true});
+    Object.defineProperty(e,'keyCode',{get:()=>def.keyCode});
+    Object.defineProperty(e,'which',{get:()=>def.keyCode});
+    window.dispatchEvent(e);
+  }
+  function setKey(name, down) {
+    if (down === held.has(name)) return;
+    if (down) held.add(name); else held.delete(name);
+    keyEvent(down ? 'keydown' : 'keyup', KEYS[name]);
+  }
+  function tapKey(name) { setKey(name,true); setTimeout(()=>setKey(name,false),90); }
+  let mouseX = innerWidth/2, mouseY = innerHeight/2;
+  function mouseEvent(type, button, dx, dy) {
+    const c = canvas(); if (!c) return;
+    mouseX += dx||0; mouseY += dy||0;
+    const e = new MouseEvent(type, {bubbles:true, cancelable:true, button:button||0,
+      buttons: type==='mousedown' ? (button===2?2:1) : 0,
+      clientX:mouseX, clientY:mouseY, screenX:mouseX, screenY:mouseY});
+    Object.defineProperty(e,'movementX',{get:()=>dx||0});
+    Object.defineProperty(e,'movementY',{get:()=>dy||0});
+    c.dispatchEvent(e);
+    if (type==='mousedown' || type==='mouseup') {
+      const pe = new PointerEvent(type==='mousedown'?'pointerdown':'pointerup',
+        {bubbles:true,cancelable:true,button:button||0,pointerId:99,pointerType:'mouse',isPrimary:true,
+         clientX:mouseX,clientY:mouseY});
+      c.dispatchEvent(pe);
+    }
+  }
+  const look = dxdy => mouseEvent('mousemove',0,dxdy[0],dxdy[1]);
+  function clickBtn(button, holdMs) { tapKey(button===2?'place':'dig'); return;
+    mouseX = innerWidth/2; mouseY = innerHeight/2;
+    mouseEvent('mousemove',0,0,0);
+    mouseEvent('mousedown',button,0,0);
+    setTimeout(()=>mouseEvent('mouseup',button,0,0), holdMs||90);
+  }
+  window.__touchTest = {setKey, tapKey, clickBtn, look, held};
+
+  // Joystick -> WASD (+aux1 run at edge)
+  const joy = document.getElementById('joy'), knob = document.getElementById('joyKnob');
+  let joyId = null;
+  function joyMove(t) {
+    const r = joy.getBoundingClientRect();
+    let dx = (t.clientX-(r.left+r.width/2))/(r.width/2);
+    let dy = (t.clientY-(r.top+r.height/2))/(r.height/2);
+    const m = Math.hypot(dx,dy);
+    if (m>1){dx/=m;dy/=m;}
+    knob.style.transform = `translate(calc(-50% + ${dx*38}px), calc(-50% + ${dy*38}px))`;
+    const dead = 0.22;
+    setKey('forward', dy < -dead); setKey('backward', dy > dead);
+    setKey('left', dx < -dead); setKey('right', dx > dead);
+    setKey('aux1', m > 0.92 && dy < -dead);
+  }
+  function joyEnd(){ joyId=null; knob.style.transform='translate(-50%,-50%)';
+    ['forward','backward','left','right','aux1'].forEach(k=>setKey(k,false)); }
+  joy.addEventListener('pointerdown', e=>{joyId=e.pointerId; joy.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault();});
+  joy.addEventListener('pointermove', e=>{if(e.pointerId===joyId) joyMove(e);});
+  joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
+
+  // Look area: drag = look, tap = use/place (right click), hold = dig (left hold)
+  const lookEl = document.getElementById('look');
+  let lookId=null, lx=0, ly=0, moved=0, downAt=0, holdTimer=null, digging=false;
+  lookEl.addEventListener('pointerdown', e=>{
+    lookId=e.pointerId; lx=e.clientX; ly=e.clientY; moved=0; downAt=performance.now();
+    lookEl.setPointerCapture(e.pointerId);
+    holdTimer=setTimeout(()=>{ if(moved<14){ digging=true; setKey('dig',true);} },280);
+    e.preventDefault();
+  });
+  lookEl.addEventListener('pointermove', e=>{
+    if(e.pointerId!==lookId) return;
+    const dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    moved+=Math.abs(dx)+Math.abs(dy);
+    if(moved>=14 && holdTimer){clearTimeout(holdTimer); holdTimer=null;}
+    look([dx*2.2, dy*2.2]);
+  });
+  function lookEnd(e){
+    if(e.pointerId!==lookId) return; lookId=null;
+    if(holdTimer){clearTimeout(holdTimer); holdTimer=null;}
+    if(digging){digging=false; setKey('dig',false); return;}
+    if(moved<14 && performance.now()-downAt<280) clickBtn(2,90); // tap: use/door/place
+  }
+  lookEl.addEventListener('pointerup', lookEnd); lookEl.addEventListener('pointercancel', lookEnd);
+
+  // Buttons: press-and-hold where Minecraft holds (jump swim, sneak, dig)
+  function holdButton(id, on, off){
+    const el=document.getElementById(id);
+    el.addEventListener('pointerdown',e=>{el.classList.add('held'); el.setPointerCapture(e.pointerId); on(); e.preventDefault();});
+    const end=()=>{el.classList.remove('held'); off&&off();};
+    el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end);
+  }
+  holdButton('btnJump',()=>setKey('jump',true),()=>setKey('jump',false));
+  holdButton('btnSneak',()=>setKey('sneak',true),()=>setKey('sneak',false));
+  holdButton('btnRun',()=>setKey('aux1',true),()=>setKey('aux1',false));
+  holdButton('btnUse',()=>setKey('place',true),()=>setKey('place',false));
+  holdButton('btnDig',()=>setKey('dig',true),()=>setKey('dig',false));
+
+  // Inventory / chat / menu: hide overlay so formspec taps reach the game
+  const controls=document.getElementById('controls'), closeBtn=document.getElementById('closeMenu');
+  function openMenu(keyName){
+    tapKey(keyName);
+    controls.classList.remove('on'); closeBtn.style.display='block';
+  }
+  document.getElementById('btnRescue').addEventListener('pointerdown',e=>{e.preventDefault();
+    // type /spawn in chat: rescue from water or anywhere stuck
+    tapKey('chat');
+    const text='/spawn'; let i=0;
+    const typeNext=()=>{ if(i<text.length){ const ch=text[i++];
+        const def={key:ch,code:ch==='/'?'Slash':'Key'+ch.toUpperCase(),keyCode:ch.toUpperCase().charCodeAt(0)};
+        keyEvent('keydown',def); setTimeout(()=>keyEvent('keyup',def),40);
+        setTimeout(typeNext,110);
+      } else { const en={key:'Enter',code:'Enter',keyCode:13};
+        setTimeout(()=>{keyEvent('keydown',en); keyEvent('keyup',en);},200); } };
+    setTimeout(typeNext,450);});
+  document.getElementById('btnInv').addEventListener('pointerdown',e=>{e.preventDefault(); openMenu('inventory');});
+  document.getElementById('btnChat').addEventListener('pointerdown',e=>{e.preventDefault(); openMenu('chat');});
+  document.getElementById('btnMenu').addEventListener('pointerdown',e=>{e.preventDefault(); openMenu('escape');});
+  closeBtn.addEventListener('click',()=>{ tapKey('escape'); closeBtn.style.display='none'; controls.classList.add('on'); });
+
+  // Hotbar 1-8
+  const hot=document.getElementById('hotbar');
+  for(let i=1;i<=8;i++){
+    const b=document.createElement('button'); b.type='button'; b.textContent=i;
+    if(i===1)b.classList.add('sel');
+    b.addEventListener('pointerdown',e=>{e.preventDefault();
+      hot.querySelectorAll('button').forEach(x=>x.classList.remove('sel')); b.classList.add('sel');
+      const def={key:String(i),code:'Digit'+i,keyCode:48+i};
+      keyEvent('keydown',def); setTimeout(()=>keyEvent('keyup',def),90);});
+    hot.appendChild(b);
+  }
+  document.addEventListener('contextmenu',e=>e.preventDefault());
+};
+</script>
+</body>
+</html>
